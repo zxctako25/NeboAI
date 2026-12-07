@@ -1,2 +1,4 @@
 .idea
 .git
+
+python/model/model.safetensors
