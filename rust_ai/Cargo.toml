@@ -1,0 +1,16 @@
+[package]
+name = "rugpt"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+candle-core = "0.9"
+candle-nn = "0.9"
+tokenizers = "0.21"
+serde_json = "1"
+rand = "0.8"
+
+[features]
+# Включает обучение на видеокарте NVIDIA (нужен установленный CUDA Toolkit)
+cuda = ["candle-core/cuda", "candle-nn/cuda"]
