@@ -1,5 +1,3 @@
-# Один раз: скачивает базовую модель и сохраняет её в папку base/ в формате, который читает Rust-версия.
-# pip install transformers  (у тебя уже стоит)
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 NAME = "ai-forever/rugpt3small_based_on_gpt2"

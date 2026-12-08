@@ -2,3 +2,5 @@
 .git
 
 python/model/model.safetensors
+rust_ai/target
+rust_ai/target

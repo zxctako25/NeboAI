@@ -12,5 +12,4 @@ serde_json = "1"
 rand = "0.8"
 
 [features]
-# Включает обучение на видеокарте NVIDIA (нужен установленный CUDA Toolkit)
 cuda = ["candle-core/cuda", "candle-nn/cuda"]
