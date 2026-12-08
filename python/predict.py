@@ -12,14 +12,30 @@ from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from neboai.formatting import build_prompt, strip_continuation
-
 EXIT_COMMANDS = {"exit", "quit", "выход"}
+STOP_SEQUENCES = ("\nПользователь:", "\nАссистент:", "\nСистема:")
+
+
+def build_prompt(history: list[tuple[str, str]], question: str, eos_token: str) -> str:
+    parts = []
+    for user, assistant in history:
+        parts.append(f"Пользователь: {user}\nАссистент: {assistant}{eos_token}\n")
+    parts.append(f"Пользователь: {question}\nАссистент:")
+    return "".join(parts)
+
+
+def strip_continuation(text: str) -> str:
+    end = len(text)
+    for stop in STOP_SEQUENCES:
+        position = text.find(stop)
+        if position >= 0:
+            end = min(end, position)
+    return text[:end].strip()
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--model-dir", type=Path, default=Path("model"), help="Directory with the trained model.")
+    parser.add_argument("--model-dir", type=Path, default=Path(__file__).resolve().parent / "model", help="Directory with the trained model.")
     parser.add_argument("--history-turns", type=int, default=3, help="How many past exchanges the bot remembers.")
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--temperature", type=float, default=0.5)
@@ -49,8 +65,8 @@ def generate_reply(model, tokenizer, device: str, prompt: str, args: argparse.Na
 
 def main() -> int:
     args = parse_args()
-    if not args.model_dir.is_dir():
-        print(f"Model directory not found: {args.model_dir}. Train a model first: python train.py", file=sys.stderr)
+    if not (args.model_dir / "config.json").is_file():
+        print(f"Model not found: {args.model_dir}. Train a model first: python {Path(__file__).with_name('train.py')}", file=sys.stderr)
         return 1
 
     print("Loading model...")

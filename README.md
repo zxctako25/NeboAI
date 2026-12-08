@@ -29,22 +29,21 @@ What it can't do: reason, answer unfamiliar questions reliably, or hold a long c
 
 ```
 NeboAI/
-├── data/              # put your .jsonl datasets here
-├── train.py           # train the model
-├── predict.py         # chat with the trained model
+├── data/              # shared .jsonl datasets for Python and Rust
+├── python/            # Python training and chat scripts
 └── rust_ai/           # experimental Rust version
 ```
 
 ## Quick start (Python)
 
 ```bash
-pip install torch transformers datasets
+pip install -r python/requirements.txt
 
-# 1. put .jsonl files into ./data  (all of them in the folder are used)
+# 1. put .jsonl files into ./data (all except val.jsonl are used for training)
 # 2. train
-python train.py
+python python/train.py
 # 3. chat
-python predict.py
+python python/predict.py
 ```
 
 ## Dataset format
@@ -65,9 +64,12 @@ Roles: `system`, `user`, `assistant`. Extra fields are ignored. Lines without `m
 ```bash
 python rust_ai/prepare_base.py
 cd rust_ai
-cargo run --release --features cuda --bin train
-cargo run --release --features cuda --bin chat
+cargo run --release --bin train
+cargo run --release --bin chat
 ```
+
+Both implementations read datasets from the root `data/` directory by default. Rust model assets and outputs remain inside `rust_ai/`.
+Add `--features cuda` to these Cargo commands when CUDA Toolkit and compatible GPU drivers are installed.
 
 Needs the Rust toolchain, a C++ build toolchain and the CUDA Toolkit for GPU training.
 This version is untested and may need fixes.

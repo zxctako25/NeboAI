@@ -6,6 +6,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from pathlib import Path
@@ -22,17 +23,74 @@ from transformers import (
     set_seed,
 )
 
-from neboai.data import load_dialogs
-
 logger = logging.getLogger("neboai.train")
 
 DEFAULT_BASE_MODEL = "ai-forever/rugpt3small_based_on_gpt2"
 
 
+def load_dialogs(data_dir: Path, eos_token: str) -> list[str]:
+    if not data_dir.is_dir():
+        raise FileNotFoundError(f"Dataset directory not found: {data_dir}")
+
+    texts: list[str] = []
+    seen: set[tuple[tuple[str, str], ...]] = set()
+    files = sorted(
+        path
+        for path in data_dir.rglob("*.jsonl")
+        if path.is_file() and path.name.lower() != "val.jsonl"
+    )
+    if not files:
+        raise FileNotFoundError(f"No .jsonl dataset files found in {data_dir}")
+
+    labels = {"system": "Система", "user": "Пользователь", "assistant": "Ассистент"}
+    for path in files:
+        added = 0
+        skipped = 0
+        with path.open("r", encoding="utf-8-sig") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                try:
+                    payload = json.loads(line)
+                except json.JSONDecodeError:
+                    skipped += 1
+                    continue
+                messages = payload.get("messages") if isinstance(payload, dict) else None
+                if not isinstance(messages, list):
+                    skipped += 1
+                    continue
+                normalized = []
+                for message in messages:
+                    if not isinstance(message, dict):
+                        continue
+                    role = message.get("role")
+                    content = message.get("content")
+                    if isinstance(role, str) and role in labels and isinstance(content, str) and content.strip():
+                        normalized.append((role, content.strip()))
+                if not any(role == "assistant" for role, _ in normalized):
+                    skipped += 1
+                    continue
+                key = tuple(normalized)
+                if key in seen:
+                    continue
+                seen.add(key)
+                parts = []
+                for role, content in normalized:
+                    if role == "assistant":
+                        parts.append(f"Ассистент: {content}{eos_token}\n")
+                    else:
+                        parts.append(f"{labels[role]}: {content}\n")
+                texts.append("".join(parts))
+                added += 1
+        logger.info("%s: +%d, пропущено: %d", path.relative_to(data_dir), added, skipped)
+    return texts
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--data-dir", type=Path, default=Path("data"), help="Directory with *.jsonl datasets (searched recursively).")
-    parser.add_argument("--output-dir", type=Path, default=Path("model"), help="Where to save the trained model.")
+    project_dir = Path(__file__).resolve().parents[1]
+    parser.add_argument("--data-dir", type=Path, default=project_dir / "data", help="Directory with *.jsonl datasets (searched recursively).")
+    parser.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent / "model", help="Where to save the trained model.")
     parser.add_argument("--base-model", default=DEFAULT_BASE_MODEL, help="Hugging Face model to start from.")
     parser.add_argument("--epochs", type=int, default=8, help="Use 1-2 for very large datasets (100k+ dialogues).")
     parser.add_argument("--batch-size", type=int, default=16)
@@ -71,6 +129,10 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     args = parse_args()
     set_seed(args.seed)
+
+    if args.epochs < 1 or args.batch_size < 1 or args.max_length < 2:
+        logger.error("epochs and batch-size must be positive, and max-length must be at least 2")
+        return 2
 
     use_cuda = torch.cuda.is_available()
     logger.info("Device: %s", "cuda" if use_cuda else "cpu")
